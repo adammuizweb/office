@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>o.lan — Office</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0a0a14;color:#c8c8d4;min-height:100vh}
+a{color:#6b8aff;text-decoration:none}
+
+.state{display:none}
+.state.active{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px}
+
+.card{background:#14142a;border-radius:16px;padding:40px;max-width:420px;width:100%;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.card .icon{font-size:48px;margin-bottom:12px;opacity:.5}
+.card h1{font-size:22px;color:#e0e0f0;margin-bottom:4px}
+.card .sub{color:#6b6b80;font-size:13px;margin-bottom:24px}
+.card .sub.error{color:#f74a4a}
+
+.btn{display:block;width:100%;padding:14px;margin-bottom:10px;border:none;border-radius:10px;font:15px sans-serif;cursor:pointer;text-decoration:none;text-align:center;transition:opacity .2s}
+.btn:active{opacity:.7}
+.btn-primary{background:#4a6cf7;color:#fff}
+.btn-secondary{background:#2a2a4a;color:#b0b0cc}
+.btn-danger{background:#c62828;color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.status-dot.running{background:#4caf50}
+.status-dot.stopped{background:#f74a4a}
+.hint{font-size:12px;color:#4a4a60;margin-top:16px}
+
+.spinner{width:40px;height:40px;margin:0 auto 16px;border:3px solid #2a2a4a;border-top-color:#4a6cf7;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.state-running.active{display:flex;flex-direction:column;padding:0;height:100vh;align-items:stretch;justify-content:flex-start}
+.toolbar{display:flex;align-items:center;gap:12px;padding:8px 16px;background:#14142a;border-bottom:1px solid #2a2a4a;flex-shrink:0;flex-wrap:wrap}
+.toolbar .brand{font-size:14px;font-weight:600;color:#e0e0f0;white-space:nowrap}
+.toolbar .spacer{flex:1}
+.toolbar .info{font-size:12px;color:#6b6b80;white-space:nowrap}
+.toolbar .btn{padding:5px 12px;font-size:12px;margin:0;width:auto;display:inline-block}
+.vnc-wrap{flex:1;position:relative;overflow:hidden}
+.vnc-wrap iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:none}
+#stopConfirm{display:none;position:absolute;inset:0;background:rgba(0,0,0,.7);align-items:center;justify-content:center;z-index:10}
+#stopConfirm.active{display:flex}
+#stopConfirm .card{max-width:360px;padding:28px}
+
+.timer-bar{height:3px;background:#1a1a2e;flex-shrink:0}
+.timer-bar .fill{height:100%;background:linear-gradient(90deg,#4a6cf7,#6b8aff);width:100%;transition:width 1s linear}
+.timer-bar .fill.warning{background:linear-gradient(90deg,#f7a84a,#f74a4a)}
+</style>
+</head>
+<body>
+
+<div id="stateOffline" class="state">
+  <div class="card">
+    <div class="icon">&#x1F4C4;</div>
+    <h1>o.lan — Office</h1>
+    <p class="sub">Libre Office session sedang mati</p>
+    <button id="startBtn" class="btn btn-primary" onclick="startSession()">Mulai Session</button>
+    <div class="hint">
+      <span class="status-dot stopped"></span>Session akan mati otomatis setelah <span id="timeoutDisplay">30</span> menit tidak digunakan
+    </div>
+  </div>
+</div>
+
+<div id="stateLoading" class="state">
+  <div class="card">
+    <div class="spinner"></div>
+    <h1>Memulai Session...</h1>
+    <p class="sub" id="loadingSub">Menunggu layar remote</p>
+    <p class="hint" id="loadingElapsed"></p>
+  </div>
+</div>
+
+<div id="stateRunning" class="state state-running">
+  <div class="toolbar">
+    <span class="brand">&#x1F4C4; o.lan</span>
+    <span class="info" id="runningInfo"><span class="status-dot running"></span>Running</span>
+    <span class="spacer"></span>
+    <button class="btn btn-danger" onclick="showStopConfirm()">Stop</button>
+  </div>
+  <div class="vnc-wrap">
+    <iframe id="vncFrame" src="" allow="clipboard-read; clipboard-write"></iframe>
+    <div id="stopConfirm">
+      <div class="card">
+        <h1 style="margin-bottom:12px">Hentikan Session?</h1>
+        <p class="sub">Semua progress di Libre Office akan hilang</p>
+        <button class="btn btn-danger" onclick="stopSession()">Ya, Stop</button>
+        <button class="btn btn-secondary" onclick="hideStopConfirm()">Batal</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="timer-bar" id="timerBar"><div class="fill" id="timerFill"></div></div>
+
+<script>
+const IDLE_TIMEOUT = 30 * 60 * 1000
+const POLL_INTERVAL = 2000
+const STATUS_URL = '/status'
+const START_URL = '/start'
+const STOP_URL = '/stop'
+const HEARTBEAT_URL = '/heartbeat'
+const VNC_PROXY = '/vnc/'
+
+let state = 'offline'
+let pollTimer = null
+let idleTimer = null
+let idleInterval = null
+let startTime = null
+let loadingStart = null
+
+function setState(newState) {
+  document.querySelectorAll('.state').forEach(el => el.classList.remove('active'))
+  const el = document.getElementById('state' + newState.charAt(0).toUpperCase() + newState.slice(1))
+  if (el) el.classList.add('active')
+  state = newState
+}
+
+async function fetchJSON(url, opts = {}) {
+  const r = await fetch(url, opts)
+  if (!r.ok) throw new Error(r.statusText)
+  return r.json()
+}
+
+async function checkStatus() {
+  try {
+    const data = await fetchJSON(STATUS_URL)
+    if (data.status === 'running') {
+      if (state === 'loading' || state === 'offline') {
+        startRunning()
+      }
+    } else if (['stopped','inactive','dead'].includes(data.status)) {
+      if (state === 'running') {
+        stopRunning()
+      }
+    }
+    updateUI(data)
+    return data
+  } catch (e) {
+    console.warn('Status check failed:', e)
+    return null
+  }
+}
+
+function updateUI(data) {
+  if (!data) return
+  if (data.idle_seconds !== undefined && state === 'running') {
+    updateTimer(data.idle_seconds)
+  }
+}
+
+async function startSession() {
+  document.getElementById('startBtn').disabled = true
+  document.getElementById('startBtn').textContent = 'Memulai...'
+  loadingStart = Date.now()
+  setState('loading')
+  document.getElementById('loadingSub').textContent = 'Menghidupkan office session...'
+  updateElapsed()
+
+  try {
+    await fetchJSON(START_URL)
+    document.getElementById('loadingSub').textContent = 'Menunggu layar remote...'
+    pollForReady()
+  } catch (e) {
+    document.getElementById('loadingSub').textContent = 'Gagal memulai: ' + e.message
+    document.getElementById('loadingSub').className = 'sub error'
+    setTimeout(() => { setState('offline'); document.getElementById('startBtn').disabled = false; document.getElementById('startBtn').textContent = 'Mulai Session' }, 3000)
+  }
+}
+
+function pollForReady() {
+  if (pollTimer) clearInterval(pollTimer)
+  pollTimer = setInterval(async () => {
+    try {
+      const data = await fetchJSON(STATUS_URL)
+      if (data.status === 'running') {
+        clearInterval(pollTimer)
+        pollTimer = null
+        startRunning()
+      }
+    } catch (e) {}
+    if (state === 'loading') {
+      updateElapsed()
+    }
+  }, POLL_INTERVAL)
+}
+
+function updateElapsed() {
+  const elapsed = Math.floor((Date.now() - loadingStart) / 1000)
+  const m = Math.floor(elapsed / 60)
+  const s = elapsed % 60
+  document.getElementById('loadingElapsed').textContent = '\u23F1 ' + m + ':' + s.toString().padStart(2, '0')
+}
+
+function startRunning() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  startTime = Date.now()
+  setState('running')
+  document.getElementById('vncFrame').src = VNC_PROXY + 'vnc.html?resize=scale&autoconnect=1&path=websockify'
+  sendHeartbeat()
+  idleInterval = setInterval(sendHeartbeat, 60000)
+  resetIdleTimer()
+  document.addEventListener('click', resetIdleTimer)
+  document.addEventListener('keydown', resetIdleTimer)
+}
+
+function stopRunning() {
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null }
+  if (idleInterval) { clearInterval(idleInterval); idleInterval = null }
+  document.removeEventListener('click', resetIdleTimer)
+  document.removeEventListener('keydown', resetIdleTimer)
+  document.getElementById('vncFrame').src = ''
+  setState('offline')
+  document.getElementById('startBtn').disabled = false
+  document.getElementById('startBtn').textContent = 'Mulai Session'
+  document.getElementById('timerFill').style.width = '100%'
+  document.getElementById('timerFill').classList.remove('warning')
+}
+
+function resetIdleTimer() {
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = setTimeout(autoStop, IDLE_TIMEOUT)
+  document.getElementById('timerFill').style.width = '100%'
+  document.getElementById('timerFill').classList.remove('warning')
+}
+
+function updateTimer(elapsed) {
+  const remaining = Math.max(0, IDLE_TIMEOUT - elapsed * 1000)
+  const pct = (remaining / IDLE_TIMEOUT) * 100
+  document.getElementById('timerFill').style.width = Math.min(100, Math.max(0, pct)) + '%'
+  if (pct < 20) document.getElementById('timerFill').classList.add('warning')
+}
+
+function autoStop() {
+  stopSession(true)
+}
+
+async function sendHeartbeat() {
+  try { await navigator.sendBeacon(HEARTBEAT_URL) } catch (e) {}
+}
+
+function showStopConfirm() {
+  document.getElementById('stopConfirm').classList.add('active')
+}
+
+function hideStopConfirm() {
+  document.getElementById('stopConfirm').classList.remove('active')
+}
+
+async function stopSession(isAuto = false) {
+  hideStopConfirm()
+  setState('loading')
+  document.getElementById('loadingSub').textContent = isAuto ? 'Session timeout \u2014 mematikan...' : 'Mematikan session...'
+  try {
+    await fetchJSON(STOP_URL)
+    stopRunning()
+  } catch (e) {
+    document.getElementById('loadingSub').textContent = 'Gagal: ' + e.message
+    document.getElementById('loadingSub').className = 'sub error'
+  }
+}
+
+(async function init() {
+  try {
+    const data = await fetchJSON(STATUS_URL)
+    if (data.status === 'running') {
+      startRunning()
+      if (data.idle_seconds !== undefined) updateTimer(data.idle_seconds)
+    } else {
+      setState('offline')
+    }
+  } catch (e) {
+    setState('offline')
+  }
+  setInterval(checkStatus, 15000)
+})()
+</script>
+</body>
+</html>

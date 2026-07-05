@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>o.lan — Offline</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f0f1a; color: #c8c8d4; font: 15px/1.6 -apple-system, sans-serif;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; padding: 20px;
+}
+.card {
+  background: #1a1a2e; border-radius: 16px; padding: 36px;
+  max-width: 420px; width: 100%;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4); text-align: center;
+}
+.icon { font-size: 48px; margin-bottom: 12px; opacity: 0.5; }
+h1 { font-size: 20px; color: #e0e0f0; margin-bottom: 4px; }
+.sub { color: #6b6b80; font-size: 13px; margin-bottom: 24px; }
+.btn {
+  display: block; width: 100%; padding: 14px; margin-bottom: 10px;
+  border: none; border-radius: 10px; font: 15px sans-serif;
+  cursor: pointer; text-decoration: none; text-align: center;
+  transition: opacity 0.2s;
+}
+.btn:active { opacity: 0.7; }
+.btn-primary { background: #4a6cf7; color: #fff; }
+.btn-secondary { background: #2a2a4a; color: #b0b0cc; }
+.hint { font-size: 12px; color: #4a4a60; margin-top: 16px; }
+.status-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: #f74a4a; margin-right: 6px; vertical-align: middle;
+}
+.hidden { display: none; }
+#loading { color: #6b8aff; font-size: 13px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon">&#9762;</div>
+  <h1>Office Session Offline</h1>
+  <p class="sub">Libre Office belum berjalan</p>
+
+  <div id="loading" class="hidden">Memulai sesi office...</div>
+  <button id="startBtn" class="btn btn-primary" onclick="startSession()">Mulai Session</button>
+  <a href="/" class="btn btn-secondary" onclick="event.preventDefault(); location.reload()">Coba Lagi</a>
+
+  <div class="hint">
+    <span class="status-dot"></span>Session akan mati otomatis setelah 30 menit tidak digunakan
+  </div>
+</div>
+
+<script>
+async function startSession() {
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('startBtn').textContent = 'Memulai...';
+  document.getElementById('loading').classList.remove('hidden');
+
+  try {
+    const r = await fetch('/start');
+    if (r.ok) {
+      setTimeout(() => { window.location.href = '/'; }, 5000);
+    } else {
+      alert('Gagal memulai session');
+      location.reload();
+    }
+  } catch (e) {
+    alert('Error: ' + e.message);
+    location.reload();
+  }
+}
+</script>
+</body>
+</html>

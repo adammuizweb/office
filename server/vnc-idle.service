@@ -1,0 +1,7 @@
+[Unit]
+Description=Office VNC idle check
+
+[Service]
+Type=oneshot
+ExecStart=PATH_TO/idle-check.sh
+User=root

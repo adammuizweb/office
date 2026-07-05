@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu>
+<menu id="root" label="Menu">
+  <item label="Libre Office Writer"><action name="Execute"><command>libreoffice --writer</command></action></item>
+  <item label="Libre Office Calc"><action name="Execute"><command>libreoffice --calc</command></action></item>
+  <item label="Libre Office Impress"><action name="Execute"><command>libreoffice --impress</command></action></item>
+  <separator/>
+  <item label="Terminal"><action name="Execute"><command>xfce4-terminal</command></action></item>
+  <item label="Thunar File Manager"><action name="Execute"><command>thunar</command></action></item>
+  <separator/>
+  <item label="Logout"><action name="Exit"/></item>
+</menu>
+</openbox_menu>

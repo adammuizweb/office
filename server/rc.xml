@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config>
+<keyboard>
+  <keybind key="C-A-w">
+    <action name="Execute"><command>libreoffice --writer</command></action>
+  </keybind>
+  <keybind key="C-A-c">
+    <action name="Execute"><command>libreoffice --calc</command></action>
+  </keybind>
+  <keybind key="C-A-i">
+    <action name="Execute"><command>libreoffice --impress</command></action>
+  </keybind>
+  <keybind key="C-A-t">
+    <action name="Execute"><command>xfce4-terminal</command></action>
+  </keybind>
+  <keybind key="C-A-f">
+    <action name="Execute"><command>thunar</command></action>
+  </keybind>
+  <keybind key="A-Tab">
+    <action name="NextWindow"/>
+  </keybind>
+  <keybind key="S-A-Tab">
+    <action name="PreviousWindow"/>
+  </keybind>
+</keyboard>
+<menu>
+  <file>menu.xml</file>
+</menu>
+</openbox_config>

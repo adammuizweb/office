@@ -1,0 +1,12 @@
+[Unit]
+Description=Office Session (Xvfb + x11vnc + Libre Office)
+After=network.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+ExecStart=PATH_TO/office-session.sh
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
