@@ -10,7 +10,7 @@ if ($action === 'start') {
 
 if ($action === 'stop') {
     exec('sudo systemctl stop office-session.service 2>&1', $out, $rc);
-    $idleFile = '/dev/shm/office-idle';
+    $idleFile = '/tmp/vnc-idle-office-session.service';
     if (file_exists($idleFile)) unlink($idleFile);
     header('Content-Type: application/json');
     echo json_encode(['status' => $rc === 0 ? 'stopped' : 'error', 'output' => $out]);
